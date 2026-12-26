@@ -286,11 +286,10 @@ function cardHtml(hit) {
                 ${brand ? `<div class="card-brand">${esc(brand)}</div>` : ''}
                 <div class="card-name">${safeHighlight(hit._highlightResult?.name?.value, hit.name)}</div>
                 ${priceHtml(hit.prices, 'card-price')}
+                ${verdictBadge(hit)}
                 <div class="card-delivery">
-                    ${verdictBadge(hit)}
                     ${stockBadge(hit)}
-                    ${hit.clickAndCollect?.length ? '<span class="delivery-badge cc">Click &amp; Collect</span>' : ''}
-                    ${hit.homeDelivery?.length ? '<span class="delivery-badge hd">Home Delivery</span>' : ''}
+                    <div class="card-ways">${hit.clickAndCollect?.length ? '<span>Pickup</span>' : ''}${hit.homeDelivery?.length ? '<span>Delivery</span>' : ''}</div>
                 </div>
             </div>
         </div>`;

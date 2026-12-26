@@ -515,27 +515,16 @@ body {
 
 .product-card .card-delivery {
     display: flex;
-    gap: 8px;
+    flex-direction: column;
+    gap: 2px;
     margin-top: 8px;
-    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
 }
 
-.delivery-badge {
-    font-size: 11px;
-    padding: 3px 8px;
-    border-radius: 4px;
-    font-weight: 500;
-}
-
-.delivery-badge.cc {
-    background: #ECFDF5;
-    color: #059669;
-}
-
-.delivery-badge.hd {
-    background: #EFF6FF;
-    color: #2563EB;
-}
+.card-ways span + span::before { content: ' · ' / ''; }
 
 /* ===== Load More ===== */
 .load-more-container {
@@ -914,20 +903,16 @@ body {
 .store-clear:hover { color: var(--primary); border-color: var(--primary); }
 
 /* ===== Stock ===== */
-.stock-badge {
-    font-size: 11px;
-    padding: 3px 8px;
-    border-radius: 4px;
-    font-weight: 600;
-}
-
-.stock-badge.in { background: #DCFCE7; color: #166534; }
-.stock-badge.out { background: #F3F4F6; color: #6B7280; }
-
+.stock-badge { font-weight: 600; }
+.stock-badge::before { content: '' / ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.stock-badge.in { color: #166534; }
+.stock-badge.out { color: var(--text-secondary); font-weight: 400; }
 .filter-label[hidden] { display: none; }
-.verdict-badge { font-size: 11px; padding: 3px 8px; border-radius: 4px; font-weight: 600; }
-.verdict-badge.good { background: #DCFCE7; color: #166534; }
-.verdict-badge.warn { background: #FEF3C7; color: #92400E; }
+.verdict-badge { font-size: 12px; font-weight: 700; }
+.verdict-badge.good { color: #166534; }
+.verdict-badge.good::before { content: '✓ ' / ''; }
+.verdict-badge.warn { color: #92400E; }
+.verdict-badge.warn::before { content: '! ' / ''; }
 
 .filter-label:has(input:disabled) { opacity: 0.6; cursor: pointer; }
 
@@ -1004,12 +989,8 @@ input, select, button { color: inherit; }
         --shadow-lg: 0 12px 40px rgba(0,0,0,0.6);
     }
 
-    .delivery-badge.cc { background: #0F2E22; color: #6EE7B7; }
-    .delivery-badge.hd { background: #12243F; color: #93C5FD; }
-    .stock-badge.in { background: #0F2E22; color: #6EE7B7; }
-    .stock-badge.out { background: #272B37; color: #A0A7B5; }
-    .verdict-badge.good { background: #0F2E22; color: #6EE7B7; }
-    .verdict-badge.warn { background: #3A2E0F; color: #FCD34D; }
+    .stock-badge.in, .verdict-badge.good { color: #6EE7B7; }
+    .verdict-badge.warn { color: #FCD34D; }
     .stock-headline.in, .stock-stores li.mine { color: #6EE7B7; }
     .stock-headline.out { color: #FBBF24; }
 }
