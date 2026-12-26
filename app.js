@@ -3,7 +3,8 @@ import { buildCategoryTree, visibleCategoryRows, categoryCrumbs, departmentsFrom
 import { DEFAULT_STATE, parseHash, serializeState } from './src/url-state.js';
 import { searchStores, findStore, shortName } from './src/stores.js';
 import { esc, safeHighlight } from './src/html.js';
-import { shardFile, isDeal, recordPrice, judgeDeal, chartSeries, daysBetween, dealLabel, lowestTracked } from './src/price-history.js';
+import { shardFile, isDeal, recordPrice, judgeDeal, chartSeries, daysBetween, dealLabel } from './src/price-history.js';
+import { filterDeals, dealOptions, hasDealFacets } from './src/deals.js';
 import { renderPriceChart } from './src/chart.js';
 
 // Public, search-only Algolia key (the same one the retailer's own site ships). See docs/adr/0001.
@@ -33,7 +34,7 @@ let searchToken = 0;
 let renderedKey = null; // search state the results grid currently shows
 const hitCache = new Map();
 const facets = { categories: null, brands: {} };
-let deals = []; // [id, rrp, promo, pct, kind], biggest discount first (data/deals.json)
+let deals = []; // [id, rrp, promo, pct, kind, department, brand], biggest discount first (data/deals.json)
 let trackerMeta = null; // data/history/meta.json
 let dealRows = new Map(); // product id -> its row in `deals`
 let dealDataReady = Promise.resolve(); // resolves once deals.json is in, so cards can be labelled
@@ -54,7 +55,7 @@ const el = {
     resultsTitle: $('resultsTitle'), resultsCount: $('resultsCount'), resultsGrid: $('resultsGrid'),
     loadMoreContainer: $('loadMoreContainer'), loadMoreBtn: $('loadMoreBtn'),
     sortSelect: $('sortSelect'), filterNationwide: $('filterNationwide'), filterInStock: $('filterInStock'),
-    bestLabel: $('bestLabel'), filterBest: $('filterBest'), bestCount: $('bestCount'),
+    dealFilters: $('dealFilters'), dealDepartment: $('dealDepartment'), dealBrand: $('dealBrand'), filterBest: $('filterBest'), bestCount: $('bestCount'),
     inStockLabel: $('inStockLabel'), backBtn: $('backBtn'), productDetail: $('productDetail'),
     categoryTree: $('categoryTree'), brandList: $('brandList'),
     clearCategories: $('clearCategories'), clearBrands: $('clearBrands'),
@@ -204,7 +205,7 @@ function syncControls() {
     el.clearBtn.style.display = s.query ? 'block' : 'none';
     el.sortSelect.value = s.sort;
     el.filterNationwide.checked = s.nationwide;
-    el.bestLabel.hidden = !s.deals;
+    el.dealFilters.hidden = !s.deals;
     el.filterBest.checked = s.best;
     const hasStore = s.storeId != null;
     el.filterInStock.disabled = !hasStore;
@@ -318,7 +319,7 @@ function renderResults(result, append) {
         el.resultsGrid.innerHTML = `
             <div class="grid-message">
                 <h3>No products found</h3>
-                <p>${s.best ? 'No deal is at its lowest tracked price today. Untick the filter to see every deal.' : 'Try a different search term, or clear some filters.'}</p>
+                <p>${s.deals ? 'No deals match these filters. Try widening them.' : 'Try a different search term, or clear some filters.'}</p>
             </div>`;
         el.loadMoreContainer.style.display = 'none';
         return;
@@ -392,12 +393,15 @@ async function loadDepartments() {
 function renderCategoryTree() {
     const roots = buildCategoryTree(facets.categories || {});
     const rows = visibleCategoryRows(roots, s.category);
+    // redrawing drops focus, which would send a keyboard user back to the top of the page
+    const focused = el.categoryTree.contains(document.activeElement) ? document.activeElement.dataset.path : null;
     el.categoryTree.innerHTML = rows.map((n) => `
-        <div class="category-item ${s.category === n.path ? 'active' : ''}" data-path="${esc(n.path)}" data-level="${n.depth}">
+        <button type="button" class="category-item ${s.category === n.path ? 'active' : ''}" aria-current="${s.category === n.path}" data-path="${esc(n.path)}" data-level="${n.depth}">
             ${'<span class="indent"></span>'.repeat(n.depth + 1)}
             <span class="name">${esc(n.name)}</span>
             <span class="count">${n.count.toLocaleString('en-NZ')}</span>
-        </div>`).join('');
+        </button>`).join('');
+    if (focused) [...el.categoryTree.children].find((item) => item.dataset.path === focused)?.focus();
 }
 
 function renderBrandList() {
@@ -559,7 +563,6 @@ async function loadDealData() {
         if (metaRes.ok) trackerMeta = await metaRes.json();
     } catch { /* tracker data unavailable: the site works without it */ }
     dealRows = new Map(deals.map((d) => [String(d[0]), d]));
-    el.bestCount.textContent = lowestTracked(deals).length.toLocaleString('en-NZ');
 }
 
 async function loadDeals() {
@@ -597,6 +600,20 @@ function startStripAutoScroll() {
     }, 4000);
 }
 
+function renderDealFilters() {
+    const facets = hasDealFacets(deals);
+    const options = dealOptions(deals, s);
+    const fill = (select, all, entries, value) => {
+        select.hidden = !facets;
+        select.innerHTML = `<option value="">${all}</option>` + entries
+            .map(([name, count]) => `<option value="${esc(name)}">${esc(name)} (${count.toLocaleString('en-NZ')})</option>`).join('');
+        select.value = value;
+    };
+    fill(el.dealDepartment, 'All departments', options.departments, s.category || '');
+    fill(el.dealBrand, 'All brands', options.brands, s.brands[0] || '');
+    el.bestCount.textContent = filterDeals(deals, { ...s, best: true }).length.toLocaleString('en-NZ');
+}
+
 async function runDeals(pageNumber) {
     const token = ++searchToken;
     const key = stateKey();
@@ -611,7 +628,8 @@ async function runDeals(pageNumber) {
     }
     let moreFailed = false;
     try {
-        const list = s.best ? lowestTracked(deals) : deals;
+        const list = filterDeals(deals, s);
+        renderDealFilters();
         const ids = list.slice(pageNumber * CONFIG.HITS_PER_PAGE, (pageNumber + 1) * CONFIG.HITS_PER_PAGE).map((d) => d[0]);
         const hits = ids.length ? await fetchHits(ids) : [];
         if (token !== searchToken) return;
@@ -691,6 +709,8 @@ function initEvents() {
     el.sortSelect.addEventListener('change', () => change({ sort: el.sortSelect.value }));
     el.filterNationwide.addEventListener('change', () => change({ nationwide: el.filterNationwide.checked }));
     el.filterBest.addEventListener('change', () => change({ best: el.filterBest.checked }));
+    el.dealDepartment.addEventListener('change', () => change({ category: el.dealDepartment.value || null }));
+    el.dealBrand.addEventListener('change', () => change({ brands: el.dealBrand.value ? [el.dealBrand.value] : [] }));
     el.filterInStock.addEventListener('change', () => change({ inStock: el.filterInStock.checked }));
     el.inStockLabel.addEventListener('click', () => {
         if (s.storeId == null) openStorePicker(true);

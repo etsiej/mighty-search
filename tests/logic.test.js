@@ -5,6 +5,7 @@ import { buildCategoryTree, visibleCategoryRows, categoryCrumbs, departmentsFrom
 import { parseHash, serializeState, DEFAULT_STATE } from '../src/url-state.js';
 import { searchStores, shortName } from '../src/stores.js';
 import { esc, safeHighlight } from '../src/html.js';
+import { filterDeals, dealOptions } from '../src/deals.js';
 
 const base = { ...DEFAULT_STATE, query: 'drill' };
 
@@ -154,4 +155,20 @@ test('product category path is rebuilt from categoryNames, following the URL hie
     assert.equal(bestCategoryPath(multi), 'Outdoor > Lighting');
     // a department-level product
     assert.equal(bestCategoryPath({ categoryNames: { lvl0: ['A|Paint|/shop/paint/c/A'] } }), 'Paint');
+});
+
+test('deals filter by department, brand and lowest tracked; each dropdown ignores its own choice', () => {
+    const row = (id, kind, department, brand) => [id, 10, 5, 50, kind, department, brand];
+    const deals = [row('1', 'best', 'Garden', 'Acme'), row('2', 'always', 'Garden', 'Bolt'), row('3', 'best', 'Paint', 'Acme'), row('4', 'best', 'Paint', null)];
+    const ids = (state) => filterDeals(deals, state).map((d) => d[0]);
+    assert.deepEqual(ids({ category: 'Garden' }), ['1', '2']);
+    assert.deepEqual(ids({ category: 'Garden', brands: ['Acme'] }), ['1']);
+    assert.deepEqual(ids({ brands: ['Acme'], best: true }), ['1', '3']);
+    assert.deepEqual(dealOptions(deals, { category: 'Garden', brands: ['Acme'], best: false }), {
+        departments: [['Garden', 1], ['Paint', 1]],
+        brands: [['Acme', 1], ['Bolt', 1]],
+    });
+    assert.deepEqual(dealOptions(deals, { category: 'Paint', brands: ['Bolt'] }).brands, [['Acme', 1], ['Bolt', 0]]);
+    const old = deals.map((d) => d.slice(0, 5));
+    assert.equal(filterDeals(old, { category: 'Garden', brands: ['Acme'] }).length, 4, 'a file without the columns is not filtered away');
 });

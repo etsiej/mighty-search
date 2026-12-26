@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { boot, $, $$, text, cards, count, until, chooseStore } from './helpers.js';
+import { boot, $, $$, text, cards, count, fire, until, chooseStore } from './helpers.js';
 
 const deals = JSON.parse(readFileSync(new URL('../../data/deals.json', import.meta.url), 'utf8'));
 
@@ -77,6 +77,30 @@ test('the lowest-tracked filter narrows the deals list and labels its cards', as
     $(w, '#filterBest').click();
     await until(() => count(w) === deals.length, 'every deal again');
     assert.equal(w.location.hash, '#deals=1');
+});
+
+test('department and brand dropdowns narrow the deals list', async () => {
+    const rows = deals.map((d, i) => [...d.slice(0, 5), i % 3 ? 'Garden' : 'Paint', i % 2 ? 'Acme' : 'Bolt']);
+    const expected = (department, brand) => rows.filter((d) => d[5] === department && (!brand || d[6] === brand)).length;
+    const w = await boot('#deals=1', { deals: rows });
+    await until(() => cards(w) === 24, 'first page of deals');
+    const choose = (selector, value) => { $(w, selector).value = value; fire(w, $(w, selector), 'change'); };
+
+    choose('#dealDepartment', 'Paint');
+    await until(() => count(w) === expected('Paint'), 'department filter');
+    assert.equal(w.location.hash, '#cat=Paint&deals=1');
+    choose('#dealBrand', 'Acme');
+    await until(() => count(w) === expected('Paint', 'Acme'), 'brand filter');
+    assert.equal($(w, '#dealDepartment').value, 'Paint');
+    choose('#dealDepartment', '');
+    choose('#dealBrand', '');
+    await until(() => count(w) === rows.length, 'every deal again');
+});
+
+test('a deals file without departments and brands hides those dropdowns', async () => {
+    const w = await boot('#deals=1', { deals: deals.map((d) => d.slice(0, 5)) });
+    await until(() => cards(w) === 24, 'first page of deals');
+    assert.ok($(w, '#dealDepartment').hidden && $(w, '#dealBrand').hidden);
 });
 
 test('tracker: one-day history says so; multi-day history draws a chart and verdict', async () => {

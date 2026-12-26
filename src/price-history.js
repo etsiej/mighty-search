@@ -97,7 +97,7 @@ const DEAL_LABELS = {
 };
 
 /**
- * Card label for a data/deals.json row ([id, rrp, promo, pct, kind]), or null.
+ * Card label for a data/deals.json row ([id, rrp, promo, pct, kind, ...]), or null.
  * The row is from the last daily check, so it is ignored once the live prices have moved.
  */
 export function dealLabel(row, rrp, promo) {
