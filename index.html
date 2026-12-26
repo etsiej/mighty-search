@@ -6,7 +6,7 @@
     <title>Mighty Search</title>
     <meta name="description" content="Unofficial hardware and building-supplies search for New Zealand: browse by department, check stock at your store, and see tracked price history. Prices are indicative only.">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 40 40%27%3E%3Crect width=%2740%27 height=%2740%27 rx=%2710%27 fill=%27%23E8590C%27/%3E%3Ccircle cx=%2718%27 cy=%2718%27 r=%278%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273.2%27/%3E%3Cpath d=%27M24 24l8 8%27 stroke=%27white%27 stroke-width=%273.2%27 stroke-linecap=%27round%27/%3E%3C/svg%3E">
-    <link rel="stylesheet" href="style.css?v=15">
+    <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
     <header class="site-header">
@@ -73,9 +73,13 @@
                             <span id="resultsCount" class="results-count"></span>
                             <span id="stockAsOf" class="results-count"></span>
                         </div>
-                        <label class="filter-label" id="bestLabel" hidden>
-                            <input type="checkbox" id="filterBest"> <span>Lowest we've tracked (<span id="bestCount">0</span>)</span>
-                        </label>
+                        <div class="deal-filters" id="dealFilters" hidden>
+                            <select id="dealDepartment" class="filter-select" aria-label="Department" hidden></select>
+                            <select id="dealBrand" class="filter-select" aria-label="Brand" hidden></select>
+                            <label class="filter-label">
+                                <input type="checkbox" id="filterBest"> <span>Lowest we've tracked (<span id="bestCount">0</span>)</span>
+                            </label>
+                        </div>
                         <button type="button" id="filterToggle" class="filter-toggle" aria-expanded="false" aria-controls="filterSidebar">Filters &amp; categories</button>
                         <div class="results-filters">
                             <select id="sortSelect" class="filter-select">
@@ -142,6 +146,6 @@
         <p>Unofficial tool, not affiliated with or endorsed by Mitre 10 (New Zealand) Limited. Your searches go straight from your browser to Algolia, the search provider the retailer uses. <a href="about.html">Privacy, disclaimer &amp; about</a></p>
     </footer>
 
-    <script type="module" src="app.js?v=16"></script>
+    <script type="module" src="app.js?v=17"></script>
 </body>
 </html>

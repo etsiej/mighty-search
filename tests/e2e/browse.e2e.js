@@ -62,3 +62,15 @@ test('results breadcrumb: current level is plain text, every ancestor is a butto
     assert.equal($(w, '#breadcrumb .crumb-current').textContent.trim(), 'Drills & Impact Drivers');
     assert.equal($(w, '#breadcrumb .crumb-current').tagName, 'SPAN');
 });
+
+test('categories are buttons and keep keyboard focus when the list redraws', async () => {
+    const w = await boot('#q=drill');
+    await until(() => $(w, '.category-item'), 'category tree');
+    const item = $(w, '.category-item');
+    assert.equal(item.tagName, 'BUTTON');
+    const path = item.dataset.path;
+    item.focus();
+    item.click(); // what Enter and Space do on a button
+    await until(() => $(w, '.category-item.active'), 'narrowed');
+    await until(() => w.document.activeElement?.dataset.path === path && w.document.activeElement.isConnected, 'focus restored');
+});

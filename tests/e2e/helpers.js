@@ -27,14 +27,16 @@ async function appBundle() {
 /**
  * @param hash   location hash to start from, e.g. '#q=drill&store=31'
  * @param shards if set, every data/history/NNN.json fetch returns this object (not meta.json)
+ * @param deals  if set, stands in for data/deals.json
  */
-export async function boot(hash = '', { shards = null } = {}) {
+export async function boot(hash = '', { shards = null, deals = null } = {}) {
     const html = readFileSync(new URL('index.html', root), 'utf8').replace(/<script[^>]*><\/script>/g, '');
     const w = new JSDOM(html, { url: `http://localhost/${hash}`, runScripts: 'outside-only', pretendToBeVisual: true }).window;
     w.fetch = (url, options) => {
         url = String(url);
         if (url.startsWith('http')) return fetch(url, options);
         if (shards && /^data\/history\/\d+\.json/.test(url)) return Promise.resolve({ ok: true, json: async () => shards });
+        if (deals && url === 'data/deals.json') return Promise.resolve({ ok: true, json: async () => deals });
         const file = new URL(url.split('?')[0], root);
         return Promise.resolve(existsSync(file)
             ? { ok: true, json: async () => JSON.parse(readFileSync(file, 'utf8')) }

@@ -8,6 +8,7 @@
 // Only products that have been on a deal are tracked, so the catalogue builds up over time.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { SHARDS, shardOf, isDeal, recordPrice, judgeDeal } from '../src/price-history.js';
+import { bestCategoryPath } from '../src/categories.js';
 
 const ALGOLIA = {
     app: 'CQ00O09OXX',
@@ -17,6 +18,8 @@ const ALGOLIA = {
 };
 const DIMS = ['categoryPath.lvl0', 'categoryPath.lvl1', 'categoryPath.lvl2', 'categoryPath.lvl3', 'brandName'];
 const PRICE_ATTRS = ['prices.nationalRRP', 'prices.nationalPromo'];
+// What the Deals view filters on, recorded for everything discovery finds
+const DISCOVERY_ATTRS = [...PRICE_ATTRS, 'brandName', 'categoryNames'];
 const DISCOVERY_FILTER = 'online:true AND prices.nationalPromo > 0';
 const MIN_COVERAGE = 0.98;
 const root = new URL('../', import.meta.url);
@@ -45,19 +48,26 @@ async function algolia(path, body, attempt = 0) {
 const search = (filters, facets = []) =>
     algolia(`/1/indexes/${ALGOLIA.index}/query`, {
         query: '', hitsPerPage: 1000, filters, facets, maxValuesPerFacet: 1000,
-        attributesToRetrieve: PRICE_ATTRS, attributesToHighlight: [], attributesToSnippet: [],
+        attributesToRetrieve: DISCOVERY_ATTRS, attributesToHighlight: [], attributesToSnippet: [],
     });
 
 /** Every product matching DISCOVERY_FILTER, sliced by category/brand so each query stays under Algolia's 1000-result cap. */
 async function discoverPromos() {
     const found = new Map();
+    const about = new Map(); // id -> [department, brand]
+    const keep = (hits) => {
+        for (const h of hits) {
+            found.set(h.objectID, h.prices);
+            about.set(h.objectID, [bestCategoryPath(h)?.split(' > ')[0] ?? null, h.brandName ?? null]);
+        }
+    };
     let truncated = 0;
     async function slice(constraints, dimIndex) {
         const filters = [DISCOVERY_FILTER, ...constraints].join(' AND ');
         const dim = DIMS[dimIndex];
         const res = await search(filters, dim ? [dim] : []);
         if (res.nbHits <= 1000) {
-            for (const h of res.hits) found.set(h.objectID, h.prices);
+            keep(res.hits);
             return;
         }
         if (!dim) {
@@ -69,13 +79,13 @@ async function discoverPromos() {
         await Promise.all(values.map((v) => slice([...constraints, `${dim}:"${v.replace(/"/g, '\\"')}"`], dimIndex + 1)));
         // products with no value for this dimension would be missed above; sweep them up
         const rest = await search([filters, ...values.map((v) => `NOT ${dim}:"${v.replace(/"/g, '\\"')}"`)].join(' AND '));
-        for (const h of rest.hits) found.set(h.objectID, h.prices);
+        keep(rest.hits);
     }
     /** Collect everything matching `filters` whose timestamp is in (lo, hi]; returns how many could not be collected. */
     async function bisect(filters, lo, hi) {
         const res = await search(`${filters} AND timestamp > ${lo} AND timestamp <= ${hi}`);
         if (res.nbHits <= 1000) {
-            for (const h of res.hits) found.set(h.objectID, h.prices);
+            keep(res.hits);
             return 0;
         }
         if (hi - lo <= 1) return res.nbHits - res.hits.length; // identical timestamps: cannot split further
@@ -84,7 +94,7 @@ async function discoverPromos() {
     }
     const total = (await search(DISCOVERY_FILTER)).nbHits;
     await slice([], 0);
-    return { found, total, truncated };
+    return { found, about, total, truncated };
 }
 
 /** Current prices for specific products. Missing/removed products are simply absent from the result. */
@@ -123,7 +133,7 @@ const shards = loadHistory();
 const trackedIds = shards.flatMap((s) => Object.keys(s));
 console.log(`Date ${today}. Tracking ${trackedIds.length} products.`);
 
-const { found, total, truncated } = await discoverPromos();
+const { found, about, total, truncated } = await discoverPromos();
 const coverage = total ? found.size / total : 1;
 console.log(`Discovery: ${found.size}/${total} products with a promo price (${(coverage * 100).toFixed(1)}%)${truncated ? `, ${truncated} truncated` : ''}.`);
 if (coverage < MIN_COVERAGE) {
@@ -160,7 +170,7 @@ for (const s of shards) {
         // Must also have been found by today's discovery pass, so removed/offline products never linger as deals.
         if (!isDeal(rrp, promo) || !found.has(id)) continue;
         const verdict = judgeDeal(history, today);
-        deals.push([id, rrp, promo, Math.round((1 - promo / rrp) * 100), verdict.kind]);
+        deals.push([id, rrp, promo, Math.round((1 - promo / rrp) * 100), verdict.kind, ...about.get(id)]);
     }
 }
 deals.sort((a, b) => b[3] - a[3] || (b[1] - b[2]) - (a[1] - a[2]) || a[0].localeCompare(b[0], 'en', { numeric: true }));

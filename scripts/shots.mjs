@@ -23,6 +23,8 @@ const SHOTS = [
     { name: 'department-desktop', hash: DEPT, size: DESKTOP },
     { name: 'department-phone', hash: DEPT, size: [390, 1400] },
     { name: 'deals-phone', hash: '#deals=1&store=31', size: [390, 1400] },
+    { name: 'deals-filtered-phone', hash: '#deals=1&cat=Paint&store=31', size: [390, 1400] },
+    { name: 'deals-filtered-desktop', hash: '#deals=1&cat=Paint', size: DESKTOP },
     { name: 'deals-best-phone', hash: '#deals=1&best=1&store=31', size: [390, 1400] },
     { name: 'deals-best-phone-dark', hash: '#deals=1&best=1&store=31', size: [390, 1400], dark: true },
     { name: 'product-desktop', hash: '#p=173438&store=31', size: [1300, 900] },
