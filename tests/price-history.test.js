@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shardOf, shardFile, isDeal, effectivePrice, recordPrice, judgeDeal, chartSeries, SHARDS } from '../src/price-history.js';
+import { shardOf, shardFile, isDeal, effectivePrice, recordPrice, judgeDeal, chartSeries, dealLabel, lowestTracked, SHARDS } from '../src/price-history.js';
 
 test('shard is stable and in range', () => {
     assert.equal(shardOf('385304'), shardOf(385304));
@@ -76,4 +76,15 @@ test('chart renders step lines for changing and flat prices without NaN', () => 
     const flat = renderPriceChart(chartSeries([['2026-11-01', 50, null]], '2026-11-09'), '2026-11-09');
     assert.doesNotMatch(flat, /NaN|undefined|Infinity/);
     assert.equal(renderPriceChart([], '2026-11-09'), '');
+});
+
+test('deal labels flag only the lowest and raised-list-price verdicts, and only at unchanged prices', () => {
+    const row = (kind) => ['1', 100, 80, 20, kind];
+    assert.equal(dealLabel(row('best'), 100, 80).text, 'Lowest tracked');
+    assert.equal(dealLabel(row('inflated'), 100, 80).text, 'List price raised');
+    for (const kind of ['always', 'unknown', 'not_best']) assert.equal(dealLabel(row(kind), 100, 80), null);
+    assert.equal(dealLabel(row('best'), 100, 85), null, 'promo moved since the daily check');
+    assert.equal(dealLabel(row('best'), 110, 80), null, 'list price moved');
+    assert.equal(dealLabel(undefined, 100, 80), null);
+    assert.deepEqual(lowestTracked([row('best'), row('always')]), [row('best')]);
 });

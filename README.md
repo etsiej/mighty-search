@@ -4,6 +4,7 @@ An unofficial product search for a New Zealand hardware retailer, for people who
 
 - Pick **your store** (top right) to see what is in stock there. Stock is a snapshot, not live inventory.
 - Browse by department like the official site, or search; both are shareable links (the state lives in the URL hash).
+- Cards are labelled when a deal is at the **lowest price tracked** or its **list price was raised** first, and the Deals page can show only the former.
 - **Deals** and a **price tracker** on every product page. Prices are recorded daily for products that have been on a real discount (promo price below list price), so a product's history starts the day it is first seen on a deal.
 
 ## Develop

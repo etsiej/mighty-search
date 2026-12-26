@@ -10,6 +10,7 @@ export const DEFAULT_STATE = Object.freeze({
     storeId: null,
     product: null,
     deals: false,
+    best: false, // deals view only: just the lowest prices we've tracked
 });
 
 const SORTS = ['relevance', 'price_asc', 'price_desc'];
@@ -28,6 +29,7 @@ export function parseHash(hash) {
         storeId: sp.get('store') && Number.isFinite(store) ? store : null,
         product: sp.get('p') || null,
         deals: sp.get('deals') === '1',
+        best: sp.get('deals') === '1' && sp.get('best') === '1',
     };
 }
 
@@ -42,6 +44,7 @@ export function serializeState(state) {
     if (state.storeId != null) sp.set('store', String(state.storeId));
     if (state.product) sp.set('p', state.product);
     if (state.deals) sp.set('deals', '1');
+    if (state.deals && state.best) sp.set('best', '1');
     const out = sp.toString();
     return out ? `#${out}` : '';
 }

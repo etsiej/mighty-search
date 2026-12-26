@@ -3,7 +3,7 @@ import { buildCategoryTree, visibleCategoryRows, categoryCrumbs, departmentsFrom
 import { DEFAULT_STATE, parseHash, serializeState } from './src/url-state.js';
 import { searchStores, findStore, shortName } from './src/stores.js';
 import { esc, safeHighlight } from './src/html.js';
-import { shardFile, isDeal, recordPrice, judgeDeal, chartSeries, daysBetween } from './src/price-history.js';
+import { shardFile, isDeal, recordPrice, judgeDeal, chartSeries, daysBetween, dealLabel, lowestTracked } from './src/price-history.js';
 import { renderPriceChart } from './src/chart.js';
 
 // Public, search-only Algolia key (the same one the retailer's own site ships). See docs/adr/0001.
@@ -35,6 +35,8 @@ const hitCache = new Map();
 const facets = { categories: null, brands: {} };
 let deals = []; // [id, rrp, promo, pct, kind], biggest discount first (data/deals.json)
 let trackerMeta = null; // data/history/meta.json
+let dealRows = new Map(); // product id -> its row in `deals`
+let dealDataReady = Promise.resolve(); // resolves once deals.json is in, so cards can be labelled
 const shardCache = new Map(); // shard file -> Promise<{id: history}>
 const nzToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Pacific/Auckland' }).format(new Date());
 let debounceTimer = null;
@@ -52,6 +54,7 @@ const el = {
     resultsTitle: $('resultsTitle'), resultsCount: $('resultsCount'), resultsGrid: $('resultsGrid'),
     loadMoreContainer: $('loadMoreContainer'), loadMoreBtn: $('loadMoreBtn'),
     sortSelect: $('sortSelect'), filterNationwide: $('filterNationwide'), filterInStock: $('filterInStock'),
+    bestLabel: $('bestLabel'), filterBest: $('filterBest'), bestCount: $('bestCount'),
     inStockLabel: $('inStockLabel'), backBtn: $('backBtn'), productDetail: $('productDetail'),
     categoryTree: $('categoryTree'), brandList: $('brandList'),
     clearCategories: $('clearCategories'), clearBrands: $('clearBrands'),
@@ -88,6 +91,11 @@ function stockBadge(hit) {
     if (!store) return '';
     const inStock = stockAt(hit, store.id);
     return `<span class="stock-badge ${inStock ? 'in' : 'out'}">${inStock ? 'In stock' : 'Not in stock'} at ${esc(shortName(store))}</span>`;
+}
+
+function verdictBadge(hit) {
+    const label = dealLabel(dealRows.get(String(hit.objectID || hit.id)), hit.prices?.nationalRRP, hit.prices?.nationalPromo);
+    return label ? `<span class="verdict-badge ${label.tone}">${esc(label.text)}</span>` : '';
 }
 
 function showView(name) {
@@ -196,6 +204,8 @@ function syncControls() {
     el.clearBtn.style.display = s.query ? 'block' : 'none';
     el.sortSelect.value = s.sort;
     el.filterNationwide.checked = s.nationwide;
+    el.bestLabel.hidden = !s.deals;
+    el.filterBest.checked = s.best;
     const hasStore = s.storeId != null;
     el.filterInStock.disabled = !hasStore;
     el.filterInStock.checked = hasStore && s.inStock;
@@ -226,12 +236,12 @@ async function runSearch(pageNumber) {
     }
     let moreFailed = false;
     try {
-        const results = await multiQuery(buildRequests(s, {
+        const [results] = await Promise.all([multiQuery(buildRequests(s, {
             page: pageNumber,
             hitsPerPage: CONFIG.HITS_PER_PAGE,
             attributesToRetrieve: CONFIG.ATTRIBUTES,
             withFacets: pageNumber === 0,
-        }));
+        })), dealDataReady]);
         if (token !== searchToken) return; // a newer search superseded this one
         if (pageNumber === 0) {
             facets.categories = results[1].facets || {};
@@ -277,6 +287,7 @@ function cardHtml(hit) {
                 <div class="card-name">${safeHighlight(hit._highlightResult?.name?.value, hit.name)}</div>
                 ${priceHtml(hit.prices, 'card-price')}
                 <div class="card-delivery">
+                    ${verdictBadge(hit)}
                     ${stockBadge(hit)}
                     ${hit.clickAndCollect?.length ? '<span class="delivery-badge cc">Click &amp; Collect</span>' : ''}
                     ${hit.homeDelivery?.length ? '<span class="delivery-badge hd">Home Delivery</span>' : ''}
@@ -295,7 +306,7 @@ function renderResults(result, append) {
     renderBreadcrumb(crumbs);
     el.filtersDone.textContent = `Show ${totalHits.toLocaleString('en-NZ')} products`;
     el.resultsCount.textContent = s.deals
-        ? `${totalHits.toLocaleString('en-NZ')} products currently below their list price`
+        ? `${totalHits.toLocaleString('en-NZ')} ${s.best ? 'deals at the lowest price we\'ve tracked' : 'products currently below their list price'}`
         : `${totalHits.toLocaleString('en-NZ')} products found`;
     if (!append) {
         const newest = Math.max(0, ...hits.map((h) => h.timestamp || 0));
@@ -308,7 +319,7 @@ function renderResults(result, append) {
         el.resultsGrid.innerHTML = `
             <div class="grid-message">
                 <h3>No products found</h3>
-                <p>Try a different search term, or clear some filters.</p>
+                <p>${s.best ? 'No deal is at its lowest tracked price today. Untick the filter to see every deal.' : 'Try a different search term, or clear some filters.'}</p>
             </div>`;
         el.loadMoreContainer.style.display = 'none';
         return;
@@ -542,12 +553,18 @@ async function fetchHits(ids) {
     return (data.results || []).filter(Boolean); // products removed from the index come back null
 }
 
-async function loadDeals() {
+async function loadDealData() {
     try {
         const [dealsRes, metaRes] = await Promise.all([fetch('data/deals.json'), fetch('data/history/meta.json')]);
         if (dealsRes.ok) deals = await dealsRes.json();
         if (metaRes.ok) trackerMeta = await metaRes.json();
     } catch { /* tracker data unavailable: the site works without it */ }
+    dealRows = new Map(deals.map((d) => [String(d[0]), d]));
+    el.bestCount.textContent = lowestTracked(deals).length.toLocaleString('en-NZ');
+}
+
+async function loadDeals() {
+    await dealDataReady;
     if (!deals.length) return;
     try {
         const featured = deals.filter((d) => d[3] >= 15).sort((a, b) => (b[1] - b[2]) - (a[1] - a[2])).slice(0, 12);
@@ -595,10 +612,11 @@ async function runDeals(pageNumber) {
     }
     let moreFailed = false;
     try {
-        const ids = deals.slice(pageNumber * CONFIG.HITS_PER_PAGE, (pageNumber + 1) * CONFIG.HITS_PER_PAGE).map((d) => d[0]);
+        const list = s.best ? lowestTracked(deals) : deals;
+        const ids = list.slice(pageNumber * CONFIG.HITS_PER_PAGE, (pageNumber + 1) * CONFIG.HITS_PER_PAGE).map((d) => d[0]);
         const hits = ids.length ? await fetchHits(ids) : [];
         if (token !== searchToken) return;
-        renderResults({ hits, nbHits: deals.length }, pageNumber > 0);
+        renderResults({ hits, nbHits: list.length }, pageNumber > 0);
         const stale = trackerMeta?.lastRun && daysBetween(trackerMeta.lastRun, nzToday()) > 2;
         el.stockAsOf.textContent = trackerMeta?.lastRun ? ` · prices checked ${trackerMeta.lastRun}${stale ? ' (may be out of date)' : ''}` : '';
         renderedKey = key;
@@ -673,6 +691,7 @@ function initEvents() {
 
     el.sortSelect.addEventListener('change', () => change({ sort: el.sortSelect.value }));
     el.filterNationwide.addEventListener('change', () => change({ nationwide: el.filterNationwide.checked }));
+    el.filterBest.addEventListener('change', () => change({ best: el.filterBest.checked }));
     el.filterInStock.addEventListener('change', () => change({ inStock: el.filterInStock.checked }));
     el.inStockLabel.addEventListener('click', () => {
         if (s.storeId == null) openStorePicker(true);
@@ -698,7 +717,7 @@ function initEvents() {
     const scrollStrip = (dir) => el.dealsStrip.scrollBy?.({ left: dir * el.dealsStrip.clientWidth * 0.8, behavior: 'smooth' });
     el.dealsPrev.addEventListener('click', () => scrollStrip(-1));
     el.dealsNext.addEventListener('click', () => scrollStrip(1));
-    el.seeAllDeals.addEventListener('click', () => change({ deals: true, query: '', category: null, brands: [], product: null }, { push: true }));
+    el.seeAllDeals.addEventListener('click', () => change({ deals: true, best: false, query: '', category: null, brands: [], product: null }, { push: true }));
     el.departmentGrid.addEventListener('click', (e) => {
         const tile = e.target.closest('.department-tile');
         if (tile) change({ category: tile.dataset.path, query: '', brands: [], product: null, deals: false }, { push: true });
@@ -792,6 +811,7 @@ async function init() {
     s = stateFromLocation();
     initEvents();
     writeHash();
+    dealDataReady = loadDealData();
     dealsReady = loadDeals();
     refresh();
     loadDepartments();

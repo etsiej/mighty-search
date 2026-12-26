@@ -90,6 +90,24 @@ export function judgeDeal(history, today) {
     };
 }
 
+/** The verdicts worth flagging on a card. The others stay on the product page only. */
+const DEAL_LABELS = {
+    best: { text: 'Lowest tracked', tone: 'good' },
+    inflated: { text: 'List price raised', tone: 'warn' },
+};
+
+/**
+ * Card label for a data/deals.json row ([id, rrp, promo, pct, kind]), or null.
+ * The row is from the last daily check, so it is ignored once the live prices have moved.
+ */
+export function dealLabel(row, rrp, promo) {
+    if (!row || cents(row[1]) !== cents(rrp) || cents(row[2]) !== cents(promo)) return null;
+    return DEAL_LABELS[row[4]] ?? null;
+}
+
+/** Deals whose current price is the lowest we've tracked (after an earlier, higher one). */
+export const lowestTracked = (deals) => deals.filter((d) => d[4] === 'best');
+
 /** Points for a step chart: one per change, plus today so the line runs to the present. */
 export function chartSeries(history, today) {
     if (!history?.length) return [];

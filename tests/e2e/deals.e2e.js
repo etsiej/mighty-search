@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { boot, $, $$, text, cards, until, chooseStore } from './helpers.js';
+import { boot, $, $$, text, cards, count, until, chooseStore } from './helpers.js';
 
 const deals = JSON.parse(readFileSync(new URL('../../data/deals.json', import.meta.url), 'utf8'));
 
@@ -60,6 +60,23 @@ test('deals view lists every deal, paged, without the sidebar', async () => {
     await until(() => $(w, '#productView').style.display === 'block', 'product view');
     $(w, '#backBtn').click();
     await until(() => text(w, '#resultsTitle') === 'Deals' && cards(w) === 48, 'back to the same list, no refetch');
+});
+
+test('the lowest-tracked filter narrows the deals list and labels its cards', async () => {
+    const best = deals.filter((d) => d[4] === 'best').length;
+    const w = await boot('#deals=1');
+    await until(() => cards(w) === 24, 'first page of deals');
+    $(w, '#filterBest').click();
+    await until(() => /lowest price we've tracked/.test(text(w, '#resultsCount')), 'filtered list');
+    assert.equal(w.location.hash, '#deals=1&best=1');
+    assert.equal(count(w), best);
+    assert.equal(cards(w), Math.min(best, 24));
+    // a live price can move after the daily check, which drops that card's label
+    const labels = $$(w, '#resultsGrid .verdict-badge').map((b) => b.textContent);
+    assert.ok(labels.length > 0 && labels.every((l) => l === 'Lowest tracked'));
+    $(w, '#filterBest').click();
+    await until(() => count(w) === deals.length, 'every deal again');
+    assert.equal(w.location.hash, '#deals=1');
 });
 
 test('tracker: one-day history says so; multi-day history draws a chart and verdict', async () => {

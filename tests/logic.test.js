@@ -77,10 +77,13 @@ test('category tree nests by path; sidebar shows the path and what is under it',
 test('url state round-trips', () => {
     const s = {
         query: 'cordless drill', category: 'Power Tools > Drills', brands: ['Makita', 'Black & Decker'],
-        nationwide: true, inStock: true, sort: 'price_desc', storeId: 31, product: '385304', deals: false,
+        nationwide: true, inStock: true, sort: 'price_desc', storeId: 31, product: '385304', deals: false, best: false,
     };
     assert.deepEqual(parseHash(serializeState({ ...DEFAULT_STATE, deals: true })), { ...DEFAULT_STATE, deals: true });
     assert.deepEqual(parseHash(serializeState(s)), s);
+    assert.equal(serializeState({ ...DEFAULT_STATE, deals: true, best: true }), '#deals=1&best=1');
+    assert.equal(parseHash('#deals=1&best=1').best, true);
+    assert.equal(serializeState({ ...DEFAULT_STATE, best: true }), '', 'only meaningful on the deals view');
     assert.equal(serializeState(DEFAULT_STATE), '');
     assert.deepEqual(parseHash(''), DEFAULT_STATE);
     assert.equal(parseHash('#sort=bogus&store=abc').sort, 'relevance');

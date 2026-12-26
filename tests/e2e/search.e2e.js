@@ -5,7 +5,7 @@ import { boot, $, $$, text, cards, count, until, fire, chooseStore } from './hel
 test('deep link: search + store + in-stock + sort render with facets', async () => {
     const w = await boot('#q=drill&store=31&stock=1&sort=price_asc');
     await until(() => cards(w) > 0, 'results');
-    assert.equal(count(w), 892);
+    assert.ok(count(w) > cards(w), 'a result total beyond the first page'); // live catalogue: no exact number
     assert.equal(text(w, '#storeLabel'), 'Thames');
     assert.ok($$(w, '#resultsGrid .card-delivery').every((c) => c.querySelector('.stock-badge.in')), 'every card is in stock at Thames');
     assert.ok($$(w, '.category-item').length > 3, 'category tree');
